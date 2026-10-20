@@ -519,6 +519,30 @@ local plugins = {
     end,
   },
   {
+    "georgeguimaraes/review.nvim",
+    version = "^1.12.0",
+    dependencies = {
+      "esmuellert/codediff.nvim",
+      "MunifTanjim/nui.nvim",
+    },
+    event = "VeryLazy",
+    cmd = "Review",
+    keys = {
+      { "<leader>rr", "<cmd>Review<cr>", desc = "Review working tree" },
+      { "<leader>rc", "<cmd>Review commits<cr>", desc = "Review commits" },
+      { "<leader>rb", "<cmd>Review branch<cr>", desc = "Review branch" },
+      { "<leader>ra", ":Review note<cr>", mode = { "n", "x" }, desc = "Review: add note" },
+      { "<leader>rl", "<cmd>Review list<cr>", desc = "Review: list comments" },
+      { "<leader>rp", "<cmd>Review preview<cr>", desc = "Review: preview export" },
+      { "<leader>rx", "<cmd>Review export<cr>", desc = "Review: export comments" },
+    },
+    opts = {
+      export = {
+        clear_on_close = false, -- Keep comments and reviewed marks for later.
+      },
+    },
+  },
+  {
     url = "https://codeberg.org/yaadata/codex.nvim.git",
     version = "1.0.0",
     cmd = {
