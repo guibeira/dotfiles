@@ -407,6 +407,10 @@ set -g @plugin 'nhdaly/tmux-better-mouse-mode'
 
 # ~/.tmux.conf
 
+# Keep terminal information available to Yazi inside tmux.
+set -ga update-environment TERM
+set -ga update-environment TERM_PROGRAM
+
 # Use LANG for character encoding. Some terminals export the invalid
 # LC_CTYPE=UTF-8 value, which makes Perl print locale warnings.
 set-environment -gu LC_CTYPE

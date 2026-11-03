@@ -117,6 +117,22 @@ alias ls=exa -G -x -F --icons -S  --git --color=always
 # replace cat for bat
 alias cat=bat
 
+# Display images locally or over SSH.
+unalias icat 2>/dev/null
+function icat {
+  local image="${(j: :)@}"
+  if (( $# > 1 )) && [[ -f "$image" ]]; then
+    set -- "$image"
+  fi
+
+  if command -v kitten >/dev/null 2>&1; then
+    command kitten icat --transfer-mode=stream "$@"
+  else
+    command kitty +kitten icat --transfer-mode=stream "$@"
+  fi
+}
+compdef _files icat
+
 export EDITOR='nvim'
 
 alias ipy='ipython'

@@ -534,6 +534,18 @@ local plugins = {
       { "<leader>ra", ":Review note<cr>", mode = { "n", "x" }, desc = "Review: add note" },
       { "<leader>rl", "<cmd>Review list<cr>", desc = "Review: list comments" },
       { "<leader>rp", "<cmd>Review preview<cr>", desc = "Review: preview export" },
+      {
+        "<leader>rP",
+        function()
+          local base = vim.trim(vim.fn.system({ "gh", "pr", "view", "--json", "baseRefName", "-q", ".baseRefName" }))
+          if vim.v.shell_error ~= 0 or base == "" then
+            return vim.notify("No PR for this branch", vim.log.levels.WARN)
+          end
+          vim.fn.system({ "git", "fetch", "origin", base })
+          vim.cmd("Review branch " .. vim.trim(vim.fn.system("git branch --show-current")) .. " origin/" .. base)
+        end,
+        desc = "Review: branch vs PR base",
+      },
       { "<leader>rx", "<cmd>Review export<cr>", desc = "Review: export comments" },
     },
     opts = {
