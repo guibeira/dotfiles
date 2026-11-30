@@ -244,3 +244,7 @@ export PATH="/Users/doggao/.antigravity/antigravity/bin:$PATH"
 source /home/doggao/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
+
+# hipfire: Ubuntu ROCm device libs (clang --rocm-path=/usr does not find them)
+export HIP_DEVICE_LIB_PATH=/usr/lib/llvm-21/lib/clang/21/amdgcn/bitcode
+export PATH="$HOME/.hipfire/bin:$PATH"

@@ -21,9 +21,6 @@ null_ls.setup({
 		-- null_ls.builtins.diagnostics.vulture,
 		--css
 		-- null_ls.builtins.formatting.stylelint,
-		-- rust
-		-- null_ls.builtins.formatting.dxfmt,
-		null_ls.builtins.formatting.leptosfmt,
 		--lua
 		null_ls.builtins.formatting.stylua,
 		-- javascript
@@ -34,7 +31,7 @@ null_ls.setup({
 	},
 
 	on_attach = function(client, bufnr)
-		if client.supports_method("textDocument/formatting") then
+		if vim.bo[bufnr].filetype ~= "rust" and client.supports_method("textDocument/formatting") then
 			vim.api.nvim_clear_autocmds({ group = augroup, buffer = bufnr })
 			vim.api.nvim_create_autocmd("BufWritePre", {
 				group = augroup,

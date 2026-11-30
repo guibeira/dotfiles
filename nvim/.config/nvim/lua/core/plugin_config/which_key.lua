@@ -19,7 +19,17 @@ wk.add({
 
   -- format code
   --vim.keymap.set("n", "<Leader>,", ":lua vim.lsp.buf.format({ async = false })<cr>")
-  { "<leader>,",  "<cmd>lua vim.lsp.buf.format({ async = false })<cr>", desc = "Format Code" },
+  {
+    "<leader>,",
+    function()
+      if vim.bo.filetype == "rust" then
+        require("conform").format({ async = false, timeout_ms = 2000, lsp_format = "fallback" })
+      else
+        vim.lsp.buf.format({ async = false })
+      end
+    end,
+    desc = "Format Code",
+  },
   {
     "<leader>b",
     group = "buffers",
