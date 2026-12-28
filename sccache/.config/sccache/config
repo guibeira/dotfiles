@@ -1,2 +1,3 @@
 [cache.disk]
-size = "100G"
+dir = "/mnt/cold/sccache"
+size = 536870912000 # 500 GiB

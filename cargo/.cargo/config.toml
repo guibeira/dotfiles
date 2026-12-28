@@ -1,2 +1,13 @@
 [build]
 rustc-wrapper = "sccache"
+# Intermediate artifacts go to the build disk; final binaries stay in each project's target/.
+build-dir = "/mnt/build/cargo/{workspace-path-hash}"
+
+# Less debuginfo = much smaller build output. Backtraces keep file:line.
+# For a full debugger session: CARGO_PROFILE_DEV_DEBUG=true cargo build
+[profile.dev]
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package."*"]
+debug = false
