@@ -9,8 +9,23 @@ if not ok or type(ts.install) ~= "function" then
 	return
 end
 
+-- Blood is not in the nvim-treesitter registry, so register it here
+vim.filetype.add({ extension = { blood = "blood" } })
+vim.api.nvim_create_autocmd("User", {
+	pattern = "TSUpdate",
+	callback = function()
+		require("nvim-treesitter.parsers").blood = {
+			install_info = {
+				url = "https://github.com/anomalyco/tree-sitter-blood",
+				queries = "queries",
+			},
+		}
+	end,
+})
+
 local parsers = {
 	"bash",
+	"blood",
 	"c",
 	"css",
 	"javascript",
@@ -33,6 +48,7 @@ ts.install(parsers)
 vim.api.nvim_create_autocmd("FileType", {
 	pattern = {
 		"bash",
+		"blood",
 		"sh",
 		"c",
 		"css",

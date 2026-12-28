@@ -47,3 +47,13 @@ vim.lsp.config("lua_ls", {
 		},
 	},
 })
+
+-- Blood LSP (ships with the compiler, not managed by mason)
+vim.lsp.config("blood", {
+	cmd = { vim.fn.expand("~/.blood/bin/blood"), "lsp" },
+	filetypes = { "blood" },
+	root_markers = { "package.blood" },
+	workspace_required = true,
+	capabilities = capabilities,
+})
+vim.lsp.enable("blood")
