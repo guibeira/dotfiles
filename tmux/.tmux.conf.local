@@ -402,7 +402,9 @@ set -g @plugin 'tmux-plugins/tmux-cpu'
 set -g @plugin 'noscript/tmux-mighty-scroll'
 set -g @plugin 'tmux-plugins/tmux-resurrect'
 set -g @continuum-restore 'on'
-set -g @resurrect-processes '"~bin/nvim->nvim" "codex->codex --yolo -c model_reasoning_summary_format=experimental --search resume --last" "claude->claude --dangerously-skip-permissions --continue"'
+# plugins update on launch before they load, so the default limit of 10 s is too short
+set -g @continuum-restore-max-delay '60'
+set -g @resurrect-processes '"~bin/nvim->nvim" "codex->codex --yolo --search resume --last" "claude->claude --dangerously-skip-permissions --continue"'
 set -g @plugin 'nhdaly/tmux-better-mouse-mode'
 
 # ~/.tmux.conf
