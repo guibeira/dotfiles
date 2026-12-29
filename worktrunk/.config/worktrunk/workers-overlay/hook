@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# Worktrunk passes the hook name and the destination path, even after removal.
+set -euo pipefail
+umask 077
+[[ $OSTYPE == linux* ]] || exit 0
+action=$1
+tree=${2%/}
+fail() { printf 'Worktrunk overlay: %s\n' "$*" >&2; exit 1; }
+
+# Match the worktree-path template. Leave the main and older checkouts alone.
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+[[ $common == */.git ]] || exit 0
+main=${common%/.git}
+repo=${main##*/}
+root=${main%/*}/wt/$repo
+[[ $tree == "$root/"*/"$repo" ]] || exit 0
+parent=${tree%/*}
+state=$parent/.overlay
+seed=$(git config --local --get bloodtree.overlaySeed || :)
+if [[ -z $seed ]]; then
+    [[ ! -e $state ]] || fail 'Restore bloodtree.overlaySeed before managing an existing overlay.'
+    exit 0
+fi
+[[ $seed == /* ]] || seed=$main/$seed
+seed=$(realpath -m -- "$seed")
+store=${seed%/*}
+[[ -n $store && $store != *[[:cntrl:]]* && $store != *'"'* && $store != *\\* ]] ||
+    fail 'Unsupported build directory'
+[[ ${parent%/*} == "$root" && $(realpath -m -- "$tree") == "$tree" ]] || fail "Unexpected path: $tree"
+PATH="${0%/*}/bin:$PATH"
+export PATH
+cargo=$parent/.cargo/config.toml
+exec 9>"$common/worktrunk-overlay.lock"
+flock -w 120 9 || fail 'Another worktree operation is still running.'
+run_bt() { (cd "$tree" && bloodtree "$@" 9>&-); }
+cargo_config() { printf '[build]\nbuild-dir = "%s/view"\n' "$slot"; }
+
+# The worktree disappears before post-remove. Verify the saved ownership both ways.
+validate() {
+    [[ $slot == "$store/".bloodtree-* && ${slot##*/} =~ ^\.bloodtree-[a-zA-Z0-9]{10}$ &&
+       -d $slot && -O $slot && $(realpath -e "$slot") == "$slot" &&
+       -f $slot/owner && ! -L $slot/owner && $(<"$slot/owner") == "$admin" &&
+       ${admin%/*} == "$common/worktrees" ]] || fail "Invalid overlay ownership for $tree"
+}
+read_state() {
+    [[ -f $state && ! -L $state && -O $state ]] || fail "Invalid record: $state"
+    { read -r admin; read -r slot; } <"$state"
+    validate
+}
+offline() {
+    [[ -d $slot/view && ! -L $slot/view ]] || fail "Invalid view for $tree"
+    # Linux mountinfo escapes spaces in mount paths.
+    awk -v s="$slot" '{gsub(/\\040/, " ", $5)} $5 == s || index($5,s "/")==1 {exit 1} END{if (!NR) exit 1}' /proc/self/mountinfo ||
+        fail "Cannot confirm that $slot is unmounted"
+    local entry
+    entry=$(find "$slot/view" -mindepth 1 -maxdepth 1 -print -quit) || fail 'Cannot inspect the offline view.'
+    [[ -z $entry ]] || fail 'Files were written while offline.'
+    for entry in "$slot"/* "$slot"/.[!.]* "$slot"/..?*; do
+        [[ -e $entry || -L $entry ]] || continue
+        case ${entry##*/} in
+            owner|seed|identity|mount|upper|work|view|stale) ;;
+            *) fail "Unexpected file in the private layer: $entry" ;;
+        esac
+    done
+}
+cleanup() {
+    # Only clean up after Worktrunk has really removed both the checkout and its Git record.
+    [[ ! -e $tree && ! -L $tree && -f $state ]] || return 0
+    read_state
+    [[ ! -e $admin && ! -L $admin ]] || fail "Git still owns $admin"
+    offline
+    [[ ! -L $parent/.cargo && ! -L $cargo ]] || fail 'Unexpected Cargo symlink.'
+    if [[ -e $cargo ]]; then
+        cargo_config | cmp -s - "$cargo" || fail "Modified Cargo settings: $cargo"
+        rm -- "$cargo"
+    fi
+    # This directory was created by Bloodtree next to the seed. Never follow links.
+    rm -rf --one-file-system -- "$slot" || fail "Could not remove $slot"
+    rm -- "$state"
+    rmdir -- "$parent/.cargo" "$parent" 2>/dev/null || :
+}
+
+case "$action" in
+    post-remove) cleanup; exit 0 ;;
+    pre-switch)
+        if [[ ! -e $tree ]]; then cleanup; exit 0; fi
+        [[ -f $state || -f $tree/.git ]] || exit 0 ;;
+    pre-remove)
+        [[ -f $state ]] || exit 0
+        read_state
+        [[ $(git -C "$tree" rev-parse --absolute-git-dir) == "$admin" && $(<"$admin/bloodtree.overlay") == "$slot" ]] || fail 'Different Git registration.'
+        cargo_config | cmp -s - "$cargo" || fail "Modified Cargo settings: $cargo"
+        run_bt unmount
+        offline
+        exit 0 ;;
+    pre-start) ;;
+    *) fail "Unknown action: $action" ;;
+esac
+
+actual=$(git -C "$tree" rev-parse --absolute-git-dir)
+[[ ${actual%/*} == "$common/worktrees" ]] || fail 'Expected a linked checkout.'
+if [[ -e $state ]]; then
+    read_state
+    [[ $admin == "$actual" && $(<"$admin/bloodtree.overlay") == "$slot" ]] || fail 'Unexpected worktree registration.'
+    [[ $(run_bt overlay) == "$slot/view" ]] || fail 'Cannot reopen the build overlay.'
+else
+    [[ ! -e $parent/.cargo && ! -L $parent/.cargo ]] || fail "Existing settings at $parent/.cargo"
+    admin=$actual
+    run_bt adopt </dev/null
+    [[ -e $admin/bloodtree.overlay ]] || exit 0  # Native reflinks
+    slot=$(<"$admin/bloodtree.overlay")
+    validate
+    (set -C; printf '%s\n%s\n' "$admin" "$slot" > "$state")
+fi
+[[ ! -L $parent/.cargo && ! -L $cargo ]] || fail 'Unexpected Cargo symlink.'
+mkdir -p -- "$parent/.cargo"
+if [[ -e $cargo ]]; then
+    cargo_config | cmp -s - "$cargo" || fail "Modified Cargo settings: $cargo"
+else
+    (set -C; cargo_config > "$cargo")
+fi

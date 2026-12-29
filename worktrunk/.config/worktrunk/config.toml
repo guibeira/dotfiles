@@ -1,0 +1,8 @@
+# Each checkout gets a parent directory for a private Cargo configuration.
+# Set bloodtree.overlaySeed in the repository's local Git config to enable overlays.
+[projects."github.com/iii-hq/workers"]
+worktree-path = "{{ repo_path }}/../wt/{{ repo }}/{{ branch | sanitize }}/{{ repo }}"
+pre-start.bloodtree = '"${XDG_CONFIG_HOME:-$HOME/.config}/worktrunk/workers-overlay/hook" pre-start {{ worktree_path }}'
+pre-switch.bloodtree = '"${XDG_CONFIG_HOME:-$HOME/.config}/worktrunk/workers-overlay/hook" pre-switch {{ worktree_path }}'
+pre-remove.bloodtree = '"${XDG_CONFIG_HOME:-$HOME/.config}/worktrunk/workers-overlay/hook" pre-remove {{ worktree_path }}'
+post-remove.bloodtree = '"${XDG_CONFIG_HOME:-$HOME/.config}/worktrunk/workers-overlay/hook" post-remove {{ worktree_path }}'
