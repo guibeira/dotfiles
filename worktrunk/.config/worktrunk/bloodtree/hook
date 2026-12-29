@@ -2,12 +2,11 @@
 # Worktrunk passes the hook name and the destination path, even after removal.
 set -euo pipefail
 umask 077
-[[ $OSTYPE == linux* ]] || exit 0
 action=$1
 tree=${2%/}
 fail() { printf 'Worktrunk overlay: %s\n' "$*" >&2; exit 1; }
 
-# Match the worktree-path template. Leave the main and older checkouts alone.
+# Match the global template. Leave the primary and older checkouts alone.
 common=$(git rev-parse --path-format=absolute --git-common-dir)
 [[ $common == */.git ]] || exit 0
 main=${common%/.git}
@@ -15,10 +14,27 @@ repo=${main##*/}
 root=${main%/*}/wt/$repo
 [[ $tree == "$root/"*/"$repo" ]] || exit 0
 parent=${tree%/*}
+[[ ${parent%/*} == "$root" ]] || exit 0
 state=$parent/.overlay
+PATH="${0%/*}/bin:$PATH"
+export PATH
+
+# Only adopt fresh checkouts. A normal switch must never copy ignored files
+# into an existing worktree or change its build settings.
+if [[ ! -e $state ]]; then
+    case "$action" in
+        post-remove) rmdir -- "$parent" 2>/dev/null || :; exit 0 ;;
+        pre-start) command -v bloodtree >/dev/null || exit 0 ;;
+        *) exit 0 ;;
+    esac
+fi
+
 seed=$(git config --local --get bloodtree.overlaySeed || :)
-if [[ -z $seed ]]; then
-    [[ ! -e $state ]] || fail 'Restore bloodtree.overlaySeed before managing an existing overlay.'
+if [[ $OSTYPE != linux* || -z $seed ]]; then
+    [[ ! -e $state ]] || fail 'An existing overlay needs Linux and its local bloodtree.overlaySeed setting.'
+    # Bloodtree tests the actual paths. On disks without reflinks this leaves
+    # the checkout alone. No FUSE tools or per-repository settings are needed.
+    (cd "$tree" && bloodtree adopt --hook </dev/null)
     exit 0
 fi
 [[ $seed == /* ]] || seed=$main/$seed
@@ -26,9 +42,7 @@ seed=$(realpath -m -- "$seed")
 store=${seed%/*}
 [[ -n $store && $store != *[[:cntrl:]]* && $store != *'"'* && $store != *\\* ]] ||
     fail 'Unsupported build directory'
-[[ ${parent%/*} == "$root" && $(realpath -m -- "$tree") == "$tree" ]] || fail "Unexpected path: $tree"
-PATH="${0%/*}/bin:$PATH"
-export PATH
+[[ $(realpath -m -- "$tree") == "$tree" ]] || fail "Unexpected path: $tree"
 cargo=$parent/.cargo/config.toml
 exec 9>"$common/worktrunk-overlay.lock"
 flock -w 120 9 || fail 'Another worktree operation is still running.'
