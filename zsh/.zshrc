@@ -245,6 +245,26 @@ source /home/doggao/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
 
+# Change the interactive shell's directory before opening the review.
+rp() {
+  emulate -L zsh
+  if (( $# != 1 )) || [[ $1 == -h || $1 == --help ]]; then
+    command rp "$@"
+    return
+  fi
+
+  local result
+  result=$(command rp --resolve "$1") || return $?
+  local -a review
+  review=("${(@f)result}")
+  if (( ${#review} != 2 )); then
+    print -u2 'rp: invalid worktree response'
+    return 1
+  fi
+  builtin cd -- "${review[1]}" || return 1
+  command nvim -c "${review[2]}"
+}
+
 # hipfire: Ubuntu ROCm device libs (clang --rocm-path=/usr does not find them)
 export HIP_DEVICE_LIB_PATH=/usr/lib/llvm-21/lib/clang/21/amdgcn/bitcode
 export PATH="$HOME/.hipfire/bin:$PATH"

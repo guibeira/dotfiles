@@ -5,6 +5,8 @@ set -euo pipefail
 die() { printf 'rp: %s\n' "$*" >&2; exit 1; }
 usage() { echo "Usage: rp 'https://github.com/OWNER/REPO/pull/NUMBER'"; }
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then usage; exit 0; fi
+resolve_only=false
+if [[ ${1:-} == --resolve ]]; then resolve_only=true; shift; fi
 if [[ $# != 1 ]]; then usage >&2; exit 2; fi
 
 # Ignore copied query parameters, fragments and GitHub's /files subpage.
@@ -107,4 +109,10 @@ fi
 cd "$tree"
 [[ $(git rev-parse HEAD) == "$head" ]] || die 'Worktree does not match the PR head.'
 ensure_commit "$base"
-exec nvim -c "Review branch $head $base"
+review="Review branch $head $base"
+if [[ $resolve_only == true ]]; then
+    # The Zsh function needs the worktree and Ex command as separate lines.
+    printf '%s\n%s\n' "$PWD" "$review"
+    exit 0
+fi
+exec nvim -c "$review"
