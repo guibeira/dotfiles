@@ -72,11 +72,12 @@ if [[ ! -f $cache || $(<"$cache") != "$repo" ]]; then
 fi
 cd "$repo"
 
-# Use commit IDs from GitHub, so local edits and branch names never enter Ex.
+# Only pass simple branch names and verified commit IDs to Worktrunk and Ex.
 info=$(gh api --hostname github.com "repos/$slug/pulls/$number" \
-    --jq '[.head.ref, .head.sha, .base.ref, .base.sha] | @tsv')
-IFS=$'\t' read -r branch head base_branch base <<< "$info"
+    --jq '[.head.ref, .head.sha, .base.ref, .base.sha, .head.repo.full_name] | @tsv')
+IFS=$'\t' read -r branch head base_branch base source_repo <<< "$info"
 [[ $head =~ ^[0-9a-f]{40}$ && $base =~ ^[0-9a-f]{40}$ ]] || die 'Could not resolve the PR commits.'
+[[ $branch =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./+-]*$ ]] || die 'Unsupported PR branch name.'
 printf 'rp: %s#%s  %s → %s\n' "$slug" "$number" "$branch" "$base_branch" >&2
 
 switch_tree() {
@@ -87,29 +88,34 @@ ensure_commit() {
         git fetch --quiet --no-tags --no-write-fetch-head "$remote" "$1"
 }
 
-local_head=$(git rev-parse -q --verify "refs/heads/$branch^{commit}" || :)
-tree=
-if [[ $local_head == "$head" && $branch =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$ ]]; then
+if git show-ref --verify --quiet "refs/heads/$branch"; then
     tree=$(switch_tree "$branch")
-elif [[ -z $local_head && $remote == origin ]]; then
+elif [[ $remote == origin ]]; then
     tree=$(switch_tree "pr:$number")
+else
+    ensure_commit "$head"
+    tree=$(switch_tree --create "$branch" --base "$head")
 fi
 
-# Never reset an existing branch. Use a separate snapshot if the branch
-# diverged, moved since lookup, or the matching remote isn't origin.
-if [[ -z $tree || $(git -C "$tree" rev-parse HEAD) != "$head" ]]; then
-    ensure_commit "$head"
-    snapshot="rp/$number-${head:0:12}"
-    if git show-ref --verify --quiet "refs/heads/$snapshot"; then
-        tree=$(switch_tree "$snapshot")
-    else
-        tree=$(switch_tree --create "$snapshot" --base "$head")
-    fi
-fi
 cd "$tree"
+[[ $(git branch --show-current) == "$branch" ]] || die 'Worktree is not on the PR branch.'
+changes=$(git status --porcelain)
+[[ -z $changes ]] || die "Local changes in $tree. Commit or stash them before reviewing."
+if [[ $(git rev-parse HEAD) != "$head" ]]; then
+    # Never advance a same-named branch from an unrelated fork or remote.
+    upstream=$(git for-each-ref --format='%(upstream)' "refs/heads/$branch")
+    [[ $(printf %s "$source_repo" | tr '[:upper:]' '[:lower:]') == "$slug" &&
+       $upstream == "refs/remotes/$remote/$branch" ]] ||
+        die "Cannot verify the upstream of $branch in $tree."
+    git fetch --quiet --no-tags --no-write-fetch-head "$remote" "refs/heads/$branch"
+    [[ $(git rev-parse "$upstream") == "$head" ]] || die 'PR changed during lookup. Run rp again.'
+    git merge-base --is-ancestor HEAD "$head" || die "Local branch $branch diverged in $tree."
+    git merge --ff-only --no-overwrite-ignore "$head" >&2
+fi
 [[ $(git rev-parse HEAD) == "$head" ]] || die 'Worktree does not match the PR head.'
 ensure_commit "$base"
-review="Review branch $head $base"
+# review.nvim uses the real files only when the target is the current branch.
+review="Review branch $branch $base"
 if [[ $resolve_only == true ]]; then
     # The Zsh function needs the worktree and Ex command as separate lines.
     printf '%s\n%s\n' "$PWD" "$review"
