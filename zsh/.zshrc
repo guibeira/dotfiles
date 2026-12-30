@@ -245,6 +245,44 @@ source /home/doggao/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
 if command -v wt >/dev/null 2>&1; then eval "$(command wt config shell init zsh)"; fi
 
+# Use Forge when it supports the project's active Rust compiler.
+# Opt out per repository with git config --local forge.development false.
+# Keep releases, cross builds and explicit compiler choices on regular Cargo.
+cargo() {
+  emulate -L zsh
+  setopt extendedglob
+  if [[ -o interactive && -z $CI && -z $RUSTC_WRAPPER && -z $RUSTC &&
+        -z $RUSTC_WORKSPACE_WRAPPER && -z $RUSTUP_TOOLCHAIN &&
+        -z $CARGO_BUILD_TARGET && -z $CARGO_BUILD_RUSTC && -z $CARGO_BUILD_RUSTC_WRAPPER &&
+        -z $CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER && -z $FORGE_CARGO && -z $FORGE_RUSTC &&
+        -n ${commands[forge]} && -n ${commands[rustup]} ]]; then
+    case ${1-} in
+      build|check|run|test|clippy)
+        local arg toolchain
+        for arg in "$@"; do
+          case $arg in
+            --) break ;;
+            -[vq]#r*|--release|--profile|--profile=*|--target|--target=*|--config|--config=*)
+              command cargo "$@"
+              return $?
+              ;;
+          esac
+        done
+        # Forge can select a different compiler by default. Pin both calls.
+        if [[ $(command git config --local --bool --get forge.development 2>/dev/null) != false ]] &&
+           toolchain=$(RUSTUP_AUTO_INSTALL=0 command rustup show active-toolchain 2>/dev/null); then
+          toolchain=${toolchain%% *}
+          if [[ -n $toolchain ]] && FORGE_OFFLINE=1 command forge "+$toolchain" doctor >/dev/null 2>&1; then
+            command forge "+$toolchain" "$@"
+            return $?
+          fi
+        fi
+        ;;
+    esac
+  fi
+  command cargo "$@"
+}
+
 # Change the interactive shell's directory before opening the review.
 rp() {
   emulate -L zsh
